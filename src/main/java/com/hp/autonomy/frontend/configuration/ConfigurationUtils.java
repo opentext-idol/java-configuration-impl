@@ -174,31 +174,43 @@ public class ConfigurationUtils {
     }
 
     private static Optional<Method> getSetter(final Class<?> builderType, final String methodName, final Class<?> declaredPropertyType) {
-        Class<?> currentType = declaredPropertyType;
-        Method method = null;
-
         /*
          * Check every type that the property is assignable to in case the setter method declares a more general type.
          * For example, @Singular fields can have type List, but the generated builder method will have type Collection.
          */
-        while (currentType != null && method == null) {
-            final Collection<Class<?>> parameterTypes = new LinkedList<>();
-            parameterTypes.add(currentType);
-            Collections.addAll(parameterTypes, currentType.getInterfaces());
-
-            for (final Class<?> type : parameterTypes) {
-                try {
-                    method = builderType.getMethod(methodName, type);
-                    break;
-                } catch (final NoSuchMethodException ignored) {
-                    // Continue loop if no method found
-                }
+        for (final Class<?> type : getTypeHierarchy(declaredPropertyType)) {
+            try {
+                return Optional.of(builderType.getMethod(methodName, type));
+            } catch (final NoSuchMethodException ignored) {
+                // Continue to next candidate type
             }
-
-            currentType = currentType.getSuperclass();
         }
 
-        return Optional.ofNullable(method);
+        return Optional.empty();
+    }
+
+    /**
+     * @param type Type to find the hierarchy of
+     * @return All parent classes and interfaces of the type, ordered from most to least specific
+     */
+    private static List<Class<?>> getTypeHierarchy(final Class<?> type) {
+        final List<Class<?>> types = new LinkedList<>();
+        final Deque<Class<?>> queue = new ArrayDeque<>();
+        queue.add(type);
+
+        while (!queue.isEmpty()) {
+            final Class<?> currentType = queue.poll();
+            if (currentType != null && !types.contains(currentType)) {
+                types.add(currentType);
+                final Class<?> superclass = currentType.getSuperclass();
+                if (superclass != null) {
+                    queue.add(superclass);
+                }
+                Collections.addAll(queue, currentType.getInterfaces());
+            }
+        }
+
+        return types;
     }
 
     static class ConfigRuntimeException extends RuntimeException {

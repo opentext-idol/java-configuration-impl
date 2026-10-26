@@ -177,6 +177,16 @@ public class ConfigurationUtilsTest<C extends ConfigurationComponent<C>> {
         assertThat(object2.merge(object1).getValues(), contains("budgie"));
     }
 
+    @Test
+    public void defaultMergeWithMultiLevelInterfaceHierarchy() {
+        final AncestorSetterObject a = AncestorSetterObject.builder().value(new LeafInterfaceImpl()).build();
+        final AncestorSetterObject b = AncestorSetterObject.builder().value(new LeafInterfaceImpl()).build();
+        final AncestorSetterObject empty = AncestorSetterObject.builder().build();
+
+        assertEquals(a.getValue(), ConfigurationUtils.defaultMerge(a, b).getValue());
+        assertEquals(b.getValue(), ConfigurationUtils.defaultMerge(empty, b).getValue());
+    }
+
     @Test(expected = ConfigurationUtils.ConfigRuntimeException.class)
     public void invalidDefaultMerge() {
         ConfigurationUtils.defaultMerge(new BadObject(null, null, false), new BadObject(null, null, false));
@@ -203,6 +213,37 @@ public class ConfigurationUtilsTest<C extends ConfigurationComponent<C>> {
     private static class SingularListTestObject extends SimpleComponent<SingularListTestObject> {
         @Singular
         private final List<String> values;
+    }
+
+    private interface RootInterface { }
+
+    private interface MiddleInterface extends RootInterface { }
+
+    private interface LeafInterface extends MiddleInterface { }
+
+    private static class LeafInterfaceImpl implements LeafInterface { }
+
+    @Getter
+    @AllArgsConstructor
+    private static class AncestorSetterObject extends SimpleComponent<AncestorSetterObject> {
+        private final LeafInterface value;
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        private static class Builder {
+            private LeafInterface value;
+
+            public Builder value(final RootInterface value) {
+                this.value = (LeafInterface) value;
+                return this;
+            }
+
+            public AncestorSetterObject build() {
+                return new AncestorSetterObject(value);
+            }
+        }
     }
 
     @Getter
